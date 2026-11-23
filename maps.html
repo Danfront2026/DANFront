@@ -313,7 +313,6 @@
         .time-slider-btn:hover { background: #1e3d73; }
         .time-slider-btn.playing { background: #d73027; }
         .time-slider-btn.show-all-active { background: #28a745; }
-        .time-slider-btn.mode-active { background: #e67e22; }
         .time-slider-container .time-year-display.is-range { font-size: 1em; min-width: 88px; }
         /* two-handle slider for the year-range mode: two transparent range inputs on one track */
         .time-range-dual { flex: 1; position: relative; height: 16px; display: none; }
@@ -923,7 +922,7 @@
                         </div>
                         <span class="time-year-display" id="time-year-display">&#10038;</span>
                         <button class="time-slider-btn" id="time-range-mode" title="Single year / year range">
-                            <i class="fas fa-arrows-left-right"></i> <span data-tr-text="Aralık" data-en-text="Range">Range</span>
+                            <i class="fas fa-arrows-left-right" id="time-range-mode-icon"></i> <span id="time-range-mode-label" data-tr-text="Aralık" data-en-text="Range">Range</span>
                         </button>
                         <button class="time-slider-btn show-all-active" id="time-show-all" title="Show All">
                             <i class="fas fa-eye"></i> <span data-tr-text="Tümü" data-en-text="All">All</span>
@@ -2513,7 +2512,12 @@ var climateData = (CLIMATE_LAYER_ENABLED && typeof climateMapData !== "undefined
             // Writes the current selection into the slider(s) and the label.
             function renderTimeSelection() {
                 timeSliderContainer.classList.toggle('range-mode', rangeMode);
-                timeRangeModeBtn.classList.toggle('mode-active', rangeMode);
+                // the button names the mode it switches TO: "Range" while a single year is shown, "Single year" in range mode
+                var modeLabel = document.getElementById('time-range-mode-label');
+                var trText = rangeMode ? 'Tek yıl' : 'Aralık', enText = rangeMode ? 'Single year' : 'Range';
+                modeLabel.setAttribute('data-tr-text', trText); modeLabel.setAttribute('data-en-text', enText);
+                modeLabel.textContent = (localStorage.getItem('siteLanguage') || localStorage.getItem('language') || 'tr') === 'tr' ? trText : enText;
+                document.getElementById('time-range-mode-icon').className = rangeMode ? 'fas fa-circle-dot' : 'fas fa-arrows-left-right';
                 timeYearDisplay.classList.toggle('is-range', rangeMode && !showAllMode);
                 if (rangeMode) {
                     timeRangeStartInput.value = rangeStart; timeRangeEndInput.value = rangeEnd;
