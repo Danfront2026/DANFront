@@ -225,7 +225,7 @@
             align-items: center;
             gap: 10px;
             width: calc(100% - 40px);
-            max-width: 620px;
+            max-width: 700px;
         }
         .time-slider-track-wrap {
             flex: 1;
@@ -313,6 +313,31 @@
         .time-slider-btn:hover { background: #1e3d73; }
         .time-slider-btn.playing { background: #d73027; }
         .time-slider-btn.show-all-active { background: #28a745; }
+        .time-slider-btn.mode-active { background: #e67e22; }
+        .time-slider-container .time-year-display.is-range { font-size: 1em; min-width: 88px; }
+        /* two-handle slider for the year-range mode: two transparent range inputs on one track */
+        .time-range-dual { flex: 1; position: relative; height: 16px; display: none; }
+        .time-slider-container.range-mode .time-range-dual { display: block; }
+        .time-slider-container.range-mode #time-slider-range { display: none; }
+        .time-range-dual .dual-track, .time-range-dual .dual-fill {
+            position: absolute; top: 50%; height: 5px; margin-top: -2.5px; border-radius: 3px;
+        }
+        .time-range-dual .dual-track { left: 0; right: 0; background: #ddd; }
+        .time-range-dual .dual-fill { background: #2a5298; }
+        .time-range-dual input[type="range"] {
+            position: absolute; left: 0; top: 0; width: 100%; height: 16px; margin: 0; padding: 0;
+            background: none; pointer-events: none; -webkit-appearance: none; appearance: none; outline: none;
+        }
+        .time-range-dual input[type="range"]::-webkit-slider-runnable-track { background: none; height: 16px; }
+        .time-range-dual input[type="range"]::-moz-range-track { background: none; height: 16px; }
+        .time-range-dual input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none; pointer-events: auto; width: 16px; height: 16px; background: #2a5298;
+            border-radius: 50%; cursor: pointer; border: 2px solid white; box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+        }
+        .time-range-dual input[type="range"]::-moz-range-thumb {
+            pointer-events: auto; width: 16px; height: 16px; background: #2a5298; box-sizing: border-box;
+            border-radius: 50%; cursor: pointer; border: 2px solid white; box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+        }
 
         /* ===== Search Box ===== */
         .map-search-box {
@@ -883,6 +908,12 @@
                                     <option value="1650"></option><option value="1660"></option><option value="1670"></option>
                                     <option value="1680"></option><option value="1690"></option><option value="1700"></option>
                                 </datalist>
+                                <div class="time-range-dual" id="time-range-dual">
+                                    <div class="dual-track"></div>
+                                    <div class="dual-fill" id="time-range-fill"></div>
+                                    <input type="range" id="time-range-start" min="1388" max="1700" value="1650" step="1" aria-label="Range start">
+                                    <input type="range" id="time-range-end" min="1388" max="1700" value="1700" step="1" aria-label="Range end">
+                                </div>
                                 <span class="time-label">1700</span>
                             </div>
                             <div class="time-decade-labels" aria-hidden="true">
@@ -891,6 +922,9 @@
                             </div>
                         </div>
                         <span class="time-year-display" id="time-year-display">&#10038;</span>
+                        <button class="time-slider-btn" id="time-range-mode" title="Single year / year range">
+                            <i class="fas fa-arrows-left-right"></i> <span data-tr-text="Aralık" data-en-text="Range">Range</span>
+                        </button>
                         <button class="time-slider-btn show-all-active" id="time-show-all" title="Show All">
                             <i class="fas fa-eye"></i> <span data-tr-text="Tümü" data-en-text="All">All</span>
                         </button>
@@ -1329,12 +1363,10 @@ var climateData = (CLIMATE_LAYER_ENABLED && typeof climateMapData !== "undefined
                     html += '<p style="margin: 5px 0;"><strong>' + (lang === 'tr' ? 'Tarih:' : 'Dates:') + '</strong> ' + dates + '</p>';
                     // Show active/inactive status based on time slider
                     if (!showAllMode) {
-                        var active = isGarrisonActiveInYear(garrison, currentYear);
+                        var active = isActiveInSelection(garrison);
                         var statusColor = active ? '#28a745' : '#dc3545';
                         var statusIcon = active ? '●' : '○';
-                        var statusText = active
-                            ? (lang === 'tr' ? currentYear + ' yılında aktif' : 'Active in ' + currentYear)
-                            : (lang === 'tr' ? currentYear + ' yılında aktif değil' : 'Not active in ' + currentYear);
+                        var statusText = timeStatusText(active, lang);
                         html += '<p style="margin: 3px 0; font-size: 0.85em; color: ' + statusColor + ';">';
                         html += '<span style="margin-right: 4px;">' + statusIcon + '</span>' + statusText + '</p>';
                     }
@@ -1384,12 +1416,10 @@ var climateData = (CLIMATE_LAYER_ENABLED && typeof climateMapData !== "undefined
                     html += '<p style="margin: 5px 0;"><strong>' + (lang === 'tr' ? 'Tarih:' : 'Dates:') + '</strong> ' + dates + '</p>';
                     // Show active/inactive status based on time slider
                     if (!showAllMode) {
-                        var active = isGarrisonActiveInYear(shipyard, currentYear);
+                        var active = isActiveInSelection(shipyard);
                         var statusColor = active ? '#28a745' : '#dc3545';
                         var statusIcon = active ? '●' : '○';
-                        var statusText = active
-                            ? (lang === 'tr' ? currentYear + ' yılında aktif' : 'Active in ' + currentYear)
-                            : (lang === 'tr' ? currentYear + ' yılında aktif değil' : 'Not active in ' + currentYear);
+                        var statusText = timeStatusText(active, lang);
                         html += '<p style="margin: 3px 0; font-size: 0.85em; color: ' + statusColor + ';">';
                         html += '<span style="margin-right: 4px;">' + statusIcon + '</span>' + statusText + '</p>';
                     }
@@ -1452,10 +1482,33 @@ var climateData = (CLIMATE_LAYER_ENABLED && typeof climateMapData !== "undefined
                 return false;
             }
 
+            function isGarrisonActiveInRange(garrison, from, to) {
+                var ranges = parseDateRanges(garrison);
+                if (ranges.length === 0) return true; // no date info → always show
+                for (var i = 0; i < ranges.length; i++) {
+                    if (ranges[i].start <= to && ranges[i].end >= from) return true;   // the two periods overlap
+                }
+                return false;
+            }
+            // What the time slider currently selects: one year, or a range of years.
+            function isActiveInSelection(obj) {
+                return rangeMode ? isGarrisonActiveInRange(obj, rangeStart, rangeEnd) : isGarrisonActiveInYear(obj, currentYear);
+            }
+            function timeSelectionLabel() {
+                return rangeMode ? rangeStart + '–' + rangeEnd : String(currentYear);
+            }
+            function timeStatusText(active, lang) {
+                var label = timeSelectionLabel();
+                if (lang === 'tr') return label + (rangeMode ? ' arasında aktif' : ' yılında aktif') + (active ? '' : ' değil');
+                return (active ? 'Active ' : 'Not active ') + (rangeMode ? 'between ' : 'in ') + label;
+            }
+
             // ===== GARRISON MARKER DATA =====
             var allMarkerData = []; // { marker, garrison, typeKey }
             var showAllMode = true;
             var currentYear = 1700;
+            var rangeMode = false;              // time slider: single year (false) or year range (true)
+            var rangeStart = 1650, rangeEnd = 1700;
             var isPlaying = false;
             var playInterval = null;
             var searchTerm = '';
@@ -1492,7 +1545,7 @@ var climateData = (CLIMATE_LAYER_ENABLED && typeof climateMapData !== "undefined
                                 });
                             }
                             markerGarrisonMap.set(marker, garrison);
-                            marker.bindPopup(createPopupContent(garrison));
+                            marker.bindPopup(function() { return createPopupContent(garrison); });   // built when opened, so the active / not active line is always current
                         marker.addTo(map);
                         allMarkerData.push({ marker: marker, garrison: garrison, typeKey: typeKey, sizeKey: sizeKey });
                     }
@@ -1534,7 +1587,7 @@ var climateData = (CLIMATE_LAYER_ENABLED && typeof climateMapData !== "undefined
                             })
                         });
                         markerShipyardMap.set(marker, shipyard);
-                        marker.bindPopup(createShipyardPopupContent(shipyard));
+                        marker.bindPopup(function() { return createShipyardPopupContent(shipyard); });
                         marker.addTo(map);
                         allShipyardMarkerData.push({ marker: marker, shipyard: shipyard });
                     }
@@ -1560,7 +1613,7 @@ var climateData = (CLIMATE_LAYER_ENABLED && typeof climateMapData !== "undefined
                 if (showAllMode) return true;
                 // Climate observations are dated to a single day/year, so in
                 // time-slider mode only show events from the selected year.
-                return ev.year === currentYear;
+                return rangeMode ? (ev.year >= rangeStart && ev.year <= rangeEnd) : ev.year === currentYear;
             }
 
             function climateMarkerHtml(place, visibleEvents) {
@@ -1758,7 +1811,7 @@ var climateData = (CLIMATE_LAYER_ENABLED && typeof climateMapData !== "undefined
                     }
 
                     // Time filter
-                    var timeVisible = showAllMode || isGarrisonActiveInYear(item.garrison, currentYear);
+                    var timeVisible = showAllMode || isActiveInSelection(item.garrison);
 
                     var visible = typeVisible && sizeVisible && timeVisible && provinceVisible && countryVisible && searchVisible;
 
@@ -1826,7 +1879,7 @@ var climateData = (CLIMATE_LAYER_ENABLED && typeof climateMapData !== "undefined
                         if (ctrChecked[sCtr]) countryVisible = true;
                     }
 
-                    var timeVisible = showAllMode || isGarrisonActiveInYear(shipyard, currentYear);
+                    var timeVisible = showAllMode || isActiveInSelection(shipyard);
 
                     var visible = shipyardsChecked && provinceVisible && countryVisible && timeVisible;
 
@@ -1880,12 +1933,12 @@ var climateData = (CLIMATE_LAYER_ENABLED && typeof climateMapData !== "undefined
                 // Refresh any open popup so the active/inactive badge updates
                 markerGarrisonMap.forEach(function(garrison, marker) {
                     if (marker.isPopupOpen()) {
-                        marker.setPopupContent(createPopupContent(garrison));
+                        marker.getPopup().update();
                     }
                 });
                 markerShipyardMap.forEach(function(shipyard, marker) {
                     if (marker.isPopupOpen()) {
-                        marker.setPopupContent(createShipyardPopupContent(shipyard));
+                        marker.getPopup().update();
                     }
                 });
                 allClimateMarkerData.forEach(function(place) {
@@ -2448,14 +2501,63 @@ var climateData = (CLIMATE_LAYER_ENABLED && typeof climateMapData !== "undefined
             L.DomEvent.disableClickPropagation(timeSliderContainer);
             L.DomEvent.disableScrollPropagation(timeSliderContainer);
 
-            // Slider input
+            var timeRangeModeBtn = document.getElementById('time-range-mode');
+            var timeRangeStartInput = document.getElementById('time-range-start');
+            var timeRangeEndInput = document.getElementById('time-range-end');
+            var timeRangeFill = document.getElementById('time-range-fill');
+            var TIME_MIN = 1388, TIME_MAX = 1700;
+
+            function leaveShowAll() {
+                if (showAllMode) { showAllMode = false; timeShowAllBtn.classList.remove('show-all-active'); }
+            }
+            // Writes the current selection into the slider(s) and the label.
+            function renderTimeSelection() {
+                timeSliderContainer.classList.toggle('range-mode', rangeMode);
+                timeRangeModeBtn.classList.toggle('mode-active', rangeMode);
+                timeYearDisplay.classList.toggle('is-range', rangeMode && !showAllMode);
+                if (rangeMode) {
+                    timeRangeStartInput.value = rangeStart; timeRangeEndInput.value = rangeEnd;
+                    var a = (rangeStart - TIME_MIN) / (TIME_MAX - TIME_MIN), b = (rangeEnd - TIME_MIN) / (TIME_MAX - TIME_MIN);
+                    timeRangeFill.style.left = 'calc(8px + (100% - 16px) * ' + a + ')';      // thumb centres run from 8px to 100% - 8px
+                    timeRangeFill.style.width = 'calc((100% - 16px) * ' + (b - a) + ')';
+                    // when both handles sit on the same year, keep the one on top that can still move away
+                    var startOnTop = rangeStart === rangeEnd && rangeEnd > (TIME_MIN + TIME_MAX) / 2;
+                    timeRangeStartInput.style.zIndex = startOnTop ? 3 : 2; timeRangeEndInput.style.zIndex = startOnTop ? 2 : 3;
+                } else {
+                    timeSlider.value = currentYear;
+                }
+                if (showAllMode) timeYearDisplay.innerHTML = '&#10038;';
+                else timeYearDisplay.textContent = timeSelectionLabel();
+            }
+
+            // Slider input (single year)
             timeSlider.addEventListener('input', function() {
                 currentYear = parseInt(this.value);
-                timeYearDisplay.textContent = currentYear;
-                if (showAllMode) {
-                    showAllMode = false;
-                    timeShowAllBtn.classList.remove('show-all-active');
+                leaveShowAll();
+                renderTimeSelection();
+                updateMarkerVisibility();
+            });
+
+            // Slider input (year range): the two handles cannot cross
+            timeRangeStartInput.addEventListener('input', function() {
+                rangeStart = Math.min(parseInt(this.value), rangeEnd);
+                leaveShowAll(); renderTimeSelection(); updateMarkerVisibility();
+            });
+            timeRangeEndInput.addEventListener('input', function() {
+                rangeEnd = Math.max(parseInt(this.value), rangeStart);
+                leaveShowAll(); renderTimeSelection(); updateMarkerVisibility();
+            });
+
+            // Single year <-> year range
+            timeRangeModeBtn.addEventListener('click', function() {
+                rangeMode = !rangeMode;
+                if (rangeMode) {                       // start with the 50 years up to the year that was selected
+                    rangeEnd = currentYear; rangeStart = Math.max(TIME_MIN, rangeEnd - 50);
+                } else {
+                    currentYear = rangeEnd;
                 }
+                leaveShowAll();
+                renderTimeSelection();
                 updateMarkerVisibility();
             });
 
@@ -2463,13 +2565,9 @@ var climateData = (CLIMATE_LAYER_ENABLED && typeof climateMapData !== "undefined
             timeShowAllBtn.addEventListener('click', function() {
                 showAllMode = !showAllMode;
                 this.classList.toggle('show-all-active', showAllMode);
-                if (showAllMode) {
-                    timeYearDisplay.innerHTML = '&#10038;';
-                    stopPlaying();
-                } else {
-                    currentYear = parseInt(timeSlider.value);
-                    timeYearDisplay.textContent = currentYear;
-                }
+                if (showAllMode) stopPlaying();
+                else if (!rangeMode) currentYear = parseInt(timeSlider.value);
+                renderTimeSelection();
                 updateMarkerVisibility();
             });
 
@@ -2477,18 +2575,21 @@ var climateData = (CLIMATE_LAYER_ENABLED && typeof climateMapData !== "undefined
             function startPlaying() {
                 if (isPlaying) return;
                 isPlaying = true;
-                if (showAllMode) {
-                    showAllMode = false;
-                    timeShowAllBtn.classList.remove('show-all-active');
-                }
+                leaveShowAll();
+                renderTimeSelection();
                 timePlayBtn.classList.add('playing');
                 timePlayIcon.className = 'fas fa-pause';
 
                 playInterval = setInterval(function() {
-                    currentYear += 10;
-                    if (currentYear > 1700) currentYear = 1388;
-                    timeSlider.value = currentYear;
-                    timeYearDisplay.textContent = currentYear;
+                    if (rangeMode) {                   // the window keeps its width and moves on by 10 years
+                        var width = rangeEnd - rangeStart;
+                        rangeStart += 10; rangeEnd += 10;
+                        if (rangeEnd > TIME_MAX) { rangeStart = TIME_MIN; rangeEnd = TIME_MIN + width; }
+                    } else {
+                        currentYear += 10;
+                        if (currentYear > TIME_MAX) currentYear = TIME_MIN;
+                    }
+                    renderTimeSelection();
                     updateMarkerVisibility();
                 }, 800);
             }
@@ -2619,10 +2720,10 @@ var climateData = (CLIMATE_LAYER_ENABLED && typeof climateMapData !== "undefined
                 updateLegendText();
                 currentLang = localStorage.getItem('siteLanguage') || localStorage.getItem('language') || 'tr';
                 markerGarrisonMap.forEach(function(garrison, marker) {
-                    marker.setPopupContent(createPopupContent(garrison));
+                    marker.getPopup().update();
                 });
                 markerShipyardMap.forEach(function(shipyard, marker) {
-                    marker.setPopupContent(createShipyardPopupContent(shipyard));
+                    marker.getPopup().update();
                 });
                 allClimateMarkerData.forEach(function(place) {
                     if (place.marker.isPopupOpen()) place.marker.setPopupContent(createClimatePopupContent(place));
