@@ -431,6 +431,23 @@
         .climate-popup-event .climate-quote { color: #555; font-style: italic; margin: 3px 0 0 0; }
         .climate-popup-event .climate-source { color: #888; font-size: 0.85em; margin: 2px 0 0 0; }
         .climate-popup-list { max-height: 260px; overflow-y: auto; margin-top: 6px; }
+        .conflict-icon { background: none !important; border: none !important; }
+        .conflict-marker {
+            width: 22px; height: 22px; border-radius: 50%; background: #2d2d2d; color: #fff;
+            display: flex; align-items: center; justify-content: center; font-size: 11px;
+            border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,0.45); position: relative;
+        }
+        .conflict-marker .conflict-badge {
+            position: absolute; top: -7px; right: -8px; background: #fff; color: #2d2d2d;
+            border: 1px solid #2d2d2d; border-radius: 8px; font-size: 9px; font-weight: 700;
+            line-height: 12px; min-width: 12px; padding: 0 3px; text-align: center;
+        }
+        .conflict-popup-list { max-height: 280px; overflow-y: auto; margin-top: 6px; }
+        .conflict-popup-event { border-top: 1px solid #eee; padding: 6px 0; font-size: 0.9em; }
+        .conflict-popup-event:first-of-type { border-top: none; }
+        .conflict-popup-event .conflict-year { font-weight: 700; color: #2d2d2d; }
+        .conflict-popup-event p { margin: 2px 0 0 0; }
+        .conflict-popup-event .conflict-source { color: #888; font-size: 0.85em; }
 
         /* ===== Search Suggestions ===== */
         .map-search-suggestions {
@@ -856,6 +873,21 @@
                             </div>
                         </div>
 
+                        <!-- Battles and sieges (HCED) -->
+                        <div class="filter-category" data-category="conflict">
+                            <div class="filter-category-header">
+                                <i class="fas fa-chevron-right"></i>
+                                <input type="checkbox" id="cat-conflict" checked>
+                                <label for="cat-conflict"><i class="fas fa-burst" style="color:#2d2d2d;margin-right:2px;"></i> <span data-tr-text="Savaşlar ve kuşatmalar" data-en-text="Battles and sieges">Battles and sieges</span></label>
+                                <span class="filter-count" id="conflict-count"></span>
+                            </div>
+                            <div class="filter-subcategories">
+                                <div style="font-size:10px;color:#999;margin:4px 0 4px 20px;line-height:1.4;" data-tr-text="Tuna havzasında 1388–1700 arasındaki savaş ve kuşatmalar. Kaynak: Historical Conflict Event Dataset (Miller 2022). Konumlar günümüz yer adlarından otomatik bulunmuştur, bazıları yaklaşıktır. Aynı yerdeki olaylar tek işaretçide toplanır." data-en-text="Battles and sieges in the Danube basin, 1388–1700. Source: Historical Conflict Event Dataset (Miller 2022). Locations were geocoded from modern place names and some are approximate. Events at the same place are grouped into a single marker.">
+                                    Battles and sieges in the Danube basin, 1388–1700. Source: Historical Conflict Event Dataset (Miller 2022). Locations were geocoded from modern place names and some are approximate. Events at the same place are grouped into a single marker.
+                                </div>
+                            </div>
+                        </div>
+
                         <!-- Natural Environment -->
                         <div class="filter-category expanded" data-category="natural">
                             <div class="filter-category-header">
@@ -981,6 +1013,7 @@
     <script src="js/garrison-map-data.js?v=9"></script>
     <script src="js/shipyard-map-data.js?v=2"></script>
     <script src="js/climate-map-data.js?v=1"></script>
+    <script src="js/conflict-map-data.js?v=1"></script>
     <script src="js/main.js?v=7"></script>
     <script src="js/legal-modals.js?v=8"></script>
     
@@ -991,6 +1024,7 @@ var shipyardData = (typeof shipyardMapData !== "undefined") ? shipyardMapData : 
 // Climate layer is temporarily disabled (September 2026) until the updated dataset arrives in October.
 // Set CLIMATE_LAYER_ENABLED = true to show the "Climate" filter group and its markers again.
 var CLIMATE_LAYER_ENABLED = false;
+var conflictData = (typeof conflictMapData !== "undefined") ? conflictMapData : { total_events: 0, events: [] };
 var climateData = (CLIMATE_LAYER_ENABLED && typeof climateMapData !== "undefined") ? climateMapData : { total_events: 0, events: [] };
     </script>
     
@@ -1706,6 +1740,76 @@ var climateData = (CLIMATE_LAYER_ENABLED && typeof climateMapData !== "undefined
                 });
             })();
 
+            // ===== BATTLES AND SIEGES (HCED, Miller 2022) =====
+            // One marker per place; popup lists all events there. Dated to a single year,
+            // so they follow the time slider like the climate layer.
+            var allConflictMarkerData = []; // { marker, lat, lng, name, modern, events: [] }
+
+            function isConflictEventVisible(ev) {
+                if (showAllMode) return true;
+                return rangeMode ? (ev.year >= rangeStart && ev.year <= rangeEnd) : ev.year === currentYear;
+            }
+
+            function conflictMarkerHtml(n) {
+                var badge = n > 1 ? '<span class="conflict-badge">' + n + '</span>' : '';
+                return '<div class="conflict-marker"><i class="fas fa-burst"></i>' + badge + '</div>';
+            }
+
+            function conflictIcon(n) {
+                return L.divIcon({ html: conflictMarkerHtml(n), className: 'conflict-icon',
+                    iconSize: [22, 22], iconAnchor: [11, 11], popupAnchor: [0, -11] });
+            }
+
+            function createConflictPopupContent(place) {
+                var lang = localStorage.getItem('siteLanguage') || localStorage.getItem('language') || 'tr';
+                var tr = lang === 'tr';
+                var events = place.events.filter(isConflictEventVisible);
+                var hidden = place.events.length - events.length;
+                var html = '<div style="min-width: 230px; max-width: 320px;">';
+                html += '<h3 style="margin: 0 0 4px 0; font-size: 1.1em; font-weight: bold;"><i class="fas fa-burst" style="color:#2d2d2d;margin-right:6px;"></i>' + escapeHtml(place.name) +
+                        (place.modern ? ' <span style="font-weight:normal;color:#777;font-size:0.85em;">(' + escapeHtml(place.modern) + ')</span>' : '') + '</h3>';
+                html += '<p style="margin: 0 0 4px 0; font-size: 0.85em; color: #666;">' + (tr ? 'Savaş / kuşatma' : ('Battle / siege' + (place.events.length > 1 ? 's' : ''))) + ': ' + place.events.length +
+                        (hidden > 0 ? ' <span style="color:#999;">(' + hidden + (tr ? ' seçili zaman dışında' : ' outside selected time') + ')</span>' : '') + '</p>';
+                html += '<div class="conflict-popup-list">';
+                events.forEach(function(ev) {
+                    html += '<div class="conflict-popup-event">';
+                    html += '<span class="conflict-year">' + ev.year + '</span>';
+                    if (ev.war) html += ' <span style="color:#555;">· ' + escapeHtml(ev.war) + '</span>';
+                    if (ev.winner) html += '<p><strong>' + (tr ? 'Kazanan:' : 'Winner:') + '</strong> ' + escapeHtml(ev.winner) + '</p>';
+                    if (ev.loser) html += '<p><strong>' + (tr ? 'Kaybeden:' : 'Loser:') + '</strong> ' + escapeHtml(ev.loser) + '</p>';
+                    if (ev.massacre) html += '<p style="color:#2d2d2d;">' + (tr ? 'Ardından katliam yaşandı' : 'Followed by a massacre') + '</p>';
+                    if (ev.source) html += '<p class="conflict-source"><strong>' + (tr ? 'Kaynak:' : 'Source:') + '</strong> ' + escapeHtml(ev.source) + '</p>';
+                    if (ev.alt_sources) html += '<p class="conflict-source"><strong>' + (tr ? 'Diğer kaynaklar:' : 'Other sources:') + '</strong> ' + escapeHtml(ev.alt_sources) + '</p>';
+                    if (ev.fixed) html += '<p class="conflict-source">' + (tr ? 'Konum DANFront tarafından düzeltildi.' : 'Location corrected by DANFront.') + '</p>';
+                    html += '</div>';
+                });
+                html += '</div>';
+                html += '<p style="margin:6px 0 0 0;font-size:0.75em;color:#aaa;">Historical Conflict Event Dataset (Miller 2022), CC0</p>';
+                html += '</div>';
+                return html;
+            }
+
+            (function() {
+                var data = conflictData;
+                if (!data || !data.events || !data.events.length) return;
+                var byPlace = {};
+                data.events.forEach(function(ev) {
+                    var key = ev.lat.toFixed(3) + ',' + ev.lng.toFixed(3);
+                    if (!byPlace[key]) byPlace[key] = { lat: ev.lat, lng: ev.lng, name: ev.name, modern: ev.modern, events: [] };
+                    byPlace[key].events.push(ev);
+                });
+                Object.keys(byPlace).forEach(function(key) {
+                    var place = byPlace[key];
+                    place.events.sort(function(a, b) { return a.year - b.year; });
+                    place.shown = place.events.length;
+                    var marker = L.marker([place.lat, place.lng], { icon: conflictIcon(place.events.length), zIndexOffset: 400 });
+                    place.marker = marker;
+                    marker.bindPopup(function() { return createConflictPopupContent(place); }, { maxWidth: 340 });
+                    marker.addTo(map);
+                    allConflictMarkerData.push(place);
+                });
+            })();
+
             // ===== FILTER / VISIBILITY LOGIC =====
             function updateMarkerVisibility() {
                 var milChecked = document.getElementById('cat-military').checked;
@@ -1929,6 +2033,19 @@ var climateData = (CLIMATE_LAYER_ENABLED && typeof climateMapData !== "undefined
                     if (el) el.textContent = climateGroupCounts[g];
                 });
 
+                // Battles and sieges (HCED)
+                var conflictCatChecked = document.getElementById('cat-conflict').checked;
+                var conflictVisible = 0;
+                allConflictMarkerData.forEach(function(place) {
+                    var n = conflictCatChecked ? place.events.filter(isConflictEventVisible).length : 0;
+                    if (n > 0 && n !== place.shown) { place.marker.setIcon(conflictIcon(n)); place.shown = n; }
+                    conflictVisible += n;
+                    if (n > 0 && !map.hasLayer(place.marker)) place.marker.addTo(map);
+                    else if (n === 0 && map.hasLayer(place.marker)) map.removeLayer(place.marker);
+                    else if (n > 0 && place.marker.isPopupOpen()) place.marker.getPopup().update();
+                });
+                document.getElementById('conflict-count').textContent = conflictVisible + '/' + conflictData.events.length;
+
                 // Refresh any open popup so the active/inactive badge updates
                 markerGarrisonMap.forEach(function(garrison, marker) {
                     if (marker.isPopupOpen()) {
@@ -2094,6 +2211,9 @@ var climateData = (CLIMATE_LAYER_ENABLED && typeof climateMapData !== "undefined
                     document.getElementById('cat-climate').indeterminate = any && !all;
                 });
             });
+
+            // Battles and sieges checkbox
+            document.getElementById('cat-conflict').addEventListener('change', updateMarkerVisibility);
 
             // Province master checkbox
             document.getElementById('cat-province').addEventListener('change', function() {
@@ -2697,6 +2817,9 @@ var climateData = (CLIMATE_LAYER_ENABLED && typeof climateMapData !== "undefined
                 html += '<div style="display: flex; align-items: center; margin-top: 6px; padding-top: 6px; border-top: 1px solid #eee;">';
                 html += '<i class="fas fa-anchor" style="color:#0c7b93; width: 12px; margin-right: 8px; font-size: 11px;"></i>';
                 html += '<span>' + (lang === 'tr' ? 'Tersane' : 'Shipyard') + '</span></div>';
+                html += '<div style="display: flex; align-items: center; margin-top: 4px;">';
+                html += '<span style="display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; border-radius: 50%; background-color: #2d2d2d; color: #fff; font-size: 8px; margin-right: 6px;"><i class="fas fa-burst"></i></span>';
+                html += '<span>' + (lang === 'tr' ? 'Savaş / kuşatma' : 'Battle / siege') + '</span></div>';
                 if (CLIMATE_LAYER_ENABLED) {
                     html += '<div style="display: flex; align-items: center; margin-top: 4px;">';
                     html += '<span style="display: inline-block; width: 12px; height: 12px; border-radius: 50%; background-color: #1f78b4; border: 1px solid #fff; box-shadow: 0 0 0 1px #333; margin-right: 8px;"></span>';
@@ -2760,6 +2883,11 @@ var climateData = (CLIMATE_LAYER_ENABLED && typeof climateMapData !== "undefined
                     markers: allClimateMarkerData,
                     enabled: true,
                     description: 'Weather/climate observations from narrative sources (experimental)'
+                },
+                conflicts: {
+                    markers: allConflictMarkerData,
+                    enabled: true,
+                    description: 'Battles and sieges in the Danube basin 1388-1700 (HCED, Miller 2022)'
                 },
                 rivers: {
                     group: L.featureGroup(),
