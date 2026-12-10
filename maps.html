@@ -877,7 +877,7 @@
                         <div class="filter-category" data-category="conflict">
                             <div class="filter-category-header">
                                 <i class="fas fa-chevron-right"></i>
-                                <input type="checkbox" id="cat-conflict" checked>
+                                <input type="checkbox" id="cat-conflict">
                                 <label for="cat-conflict"><i class="fas fa-burst" style="color:#2d2d2d;margin-right:2px;"></i> <span data-tr-text="Savaşlar ve kuşatmalar" data-en-text="Battles and sieges">Battles and sieges</span></label>
                                 <span class="filter-count" id="conflict-count"></span>
                             </div>
@@ -1805,7 +1805,7 @@ var climateData = (CLIMATE_LAYER_ENABLED && typeof climateMapData !== "undefined
                     var marker = L.marker([place.lat, place.lng], { icon: conflictIcon(place.events.length), zIndexOffset: 400 });
                     place.marker = marker;
                     marker.bindPopup(function() { return createConflictPopupContent(place); }, { maxWidth: 340 });
-                    marker.addTo(map);
+                    // Off by default: shown when "Battles and sieges" is ticked in the filter panel
                     allConflictMarkerData.push(place);
                 });
             })();
