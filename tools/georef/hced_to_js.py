@@ -43,7 +43,7 @@ for r in csv.DictReader(open(CSV, encoding="utf-8", errors="replace")):
     src = ("Jaques, Dictionary of Battles and Sieges, p. " + page) if page.isdigit() else page
     alt = r["Alternative Sources Consulted"].strip()
     war = r["War"].strip().strip("[]'\"")
-    events.append({"id": i, "name": clean_name(r["Battle"]), "modern": MODERN.get(r["Battle"].strip(), ""),
+    events.append({"id": i, "name": clean_name(r["Battle"]), "modern": " / ".join(x for x in MODERN.get(r["Battle"].strip(), "").split(" / ") if x and x != clean_name(r["Battle"])),
         "year": y, "lat": round(lat, 5), "lng": round(lng, 5), "country": r["Country"].strip(),
         "war": re.sub(r"\s+", " ", war), "winner": r["Winner"].strip(), "loser": r["Loser"].strip(),
         "massacre": r["Massacre"].strip().lower().startswith("battle followed"),

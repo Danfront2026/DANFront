@@ -1013,7 +1013,7 @@
     <script src="js/garrison-map-data.js?v=9"></script>
     <script src="js/shipyard-map-data.js?v=2"></script>
     <script src="js/climate-map-data.js?v=1"></script>
-    <script src="js/conflict-map-data.js?v=1"></script>
+    <script src="js/conflict-map-data.js?v=2"></script>
     <script src="js/main.js?v=7"></script>
     <script src="js/legal-modals.js?v=8"></script>
     
@@ -1763,7 +1763,7 @@ var climateData = (CLIMATE_LAYER_ENABLED && typeof climateMapData !== "undefined
             function createConflictPopupContent(place) {
                 var lang = localStorage.getItem('siteLanguage') || localStorage.getItem('language') || 'tr';
                 var tr = lang === 'tr';
-                var events = place.events.filter(isConflictEventVisible);
+                var events = place.forceAll ? place.events : place.events.filter(isConflictEventVisible);
                 var hidden = place.events.length - events.length;
                 var html = '<div style="min-width: 230px; max-width: 320px;">';
                 html += '<h3 style="margin: 0 0 4px 0; font-size: 1.1em; font-weight: bold;"><i class="fas fa-burst" style="color:#2d2d2d;margin-right:6px;"></i>' + escapeHtml(place.name) +
@@ -2037,7 +2037,7 @@ var climateData = (CLIMATE_LAYER_ENABLED && typeof climateMapData !== "undefined
                 var conflictCatChecked = document.getElementById('cat-conflict').checked;
                 var conflictVisible = 0;
                 allConflictMarkerData.forEach(function(place) {
-                    var n = conflictCatChecked ? place.events.filter(isConflictEventVisible).length : 0;
+                    var n = place.forceAll ? place.events.length : (conflictCatChecked ? place.events.filter(isConflictEventVisible).length : 0);
                     if (n > 0 && n !== place.shown) { place.marker.setIcon(conflictIcon(n)); place.shown = n; }
                     conflictVisible += n;
                     if (n > 0 && !map.hasLayer(place.marker)) place.marker.addTo(map);
@@ -2368,19 +2368,44 @@ var climateData = (CLIMATE_LAYER_ENABLED && typeof climateMapData !== "undefined
                     var pb = (lang === 'tr' && b.tr) ? b.tr : (b.en || b.local || b.tr);
                     return pa.localeCompare(pb);
                 });
-                currentSuggestions = matches.slice(0, 8);
+                // Battles and sieges: match the dataset name and the modern/local names
+                var battleMatches = [];
+                allConflictMarkerData.forEach(function(place) {
+                    var names = [place.name].concat(place.modern ? place.modern.split(' / ') : []);
+                    var bestIdx = -1;
+                    names.forEach(function(n) {
+                        var idx = stripDiacritics(n).indexOf(normTerm);
+                        if (idx !== -1 && (bestIdx === -1 || idx < bestIdx)) bestIdx = idx;
+                    });
+                    if (bestIdx !== -1) battleMatches.push({ kind: 'conflict', place: place, marker: place.marker, score: (bestIdx === 0 ? 0 : 1) });
+                });
+                battleMatches.sort(function(a, b) {
+                    if (a.score !== b.score) return a.score - b.score;
+                    return a.place.name.localeCompare(b.place.name);
+                });
+                currentSuggestions = matches.slice(0, 8).concat(battleMatches.slice(0, 5));
                 activeSuggestionIndex = currentSuggestions.length > 0 ? 0 : -1;
                 renderSuggestions(normTerm, lang);
             }
 
             function renderSuggestions(normTerm, lang) {
                 if (currentSuggestions.length === 0) {
-                    var emptyText = lang === 'tr' ? 'Bu adda garnizon yok' : 'No garrison with this name';
+                    var emptyText = lang === 'tr' ? 'Bu adda garnizon veya savaş yok' : 'No garrison or battle with this name';
                     suggestionsBox.innerHTML = '<div class="map-suggestion-empty">' + emptyText + '</div>' + placeRowHtml(lang);
                     suggestionsBox.classList.add('open');
                     return;
                 }
                 var html = currentSuggestions.map(function(s, i) {
+                    if (s.kind === 'conflict') {
+                        var years = s.place.events.map(function(ev) { return ev.year; }).join(', ');
+                        var bAlt = s.place.modern ? '<span class="alt-name">(' + escapeHtml(s.place.modern) + ')</span>' : '';
+                        return '<div class="map-suggestion-item' + (i === activeSuggestionIndex ? ' active' : '') +
+                               '" data-idx="' + i + '" role="option">' +
+                               '<span class="suggestion-dot" style="background:#2d2d2d;"></span>' +
+                               '<span class="suggestion-text">' + highlightMatch(s.place.name, normTerm) + bAlt + '</span>' +
+                               '<span class="suggestion-meta">' + (lang === 'tr' ? 'Savaş/kuşatma ' : 'Battle/siege ') + escapeHtml(years) + '</span>' +
+                               '</div>';
+                    }
                     var primary = (lang === 'tr' && s.tr) ? s.tr : (s.en || s.local || s.tr);
                     var alts = [];
                     if (lang === 'tr') {
@@ -2470,6 +2495,7 @@ var climateData = (CLIMATE_LAYER_ENABLED && typeof climateMapData !== "undefined
             function selectSuggestion(idx) {
                 if (idx < 0 || idx >= currentSuggestions.length) return;
                 var s = currentSuggestions[idx];
+                if (s.kind === 'conflict') { selectConflictPlace(s.place); return; }
                 var lang = localStorage.getItem('siteLanguage') || localStorage.getItem('language') || 'tr';
                 var primary = (lang === 'tr' && s.tr) ? s.tr : (s.en || s.local || s.tr);
                 searchInput.value = primary;
@@ -2485,6 +2511,28 @@ var climateData = (CLIMATE_LAYER_ENABLED && typeof climateMapData !== "undefined
                 setTimeout(function() {
                     s.marker.openPopup();
                 }, 850);
+            }
+
+            // A battle chosen from the search: show its marker even if the layer is off or the
+            // time slider hides it; the popup then lists all events there until it is closed.
+            function selectConflictPlace(place) {
+                searchInput.value = place.name;
+                searchTerm = '';                     // do not filter garrisons by a battle name
+                suggestionsBox.classList.remove('open');
+                currentSuggestions = [];
+                activeSuggestionIndex = -1;
+                var cat = document.getElementById('cat-conflict');
+                if (!cat.checked) cat.checked = true;
+                updateMarkerVisibility();
+                if (!map.hasLayer(place.marker)) {
+                    place.forceAll = true;
+                    place.marker.setIcon(conflictIcon(place.events.length));
+                    place.shown = place.events.length;
+                    place.marker.addTo(map);
+                    place.marker.once('popupclose', function() { place.forceAll = false; updateMarkerVisibility(); });
+                }
+                map.flyTo([place.lat, place.lng], Math.max(map.getZoom(), 10), { duration: 0.8 });
+                setTimeout(function() { place.marker.openPopup(); }, 850);
             }
 
             searchInput.addEventListener('input', function() {

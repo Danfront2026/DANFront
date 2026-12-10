@@ -407,7 +407,7 @@ var conflictMapData = {
 {
 "id": "Baia, Romania1467",
 "name": "Baia",
-"modern": "Baia",
+"modern": "",
 "year": 1467,
 "lat": 47.41925,
 "lng": 26.19678,
@@ -759,7 +759,7 @@ var conflictMapData = {
 {
 "id": "Valpovo1537",
 "name": "Valpovo",
-"modern": "Valpó / Valpovo",
+"modern": "Valpó",
 "year": 1537,
 "lat": 45.65902,
 "lng": 18.41555,
@@ -839,7 +839,7 @@ var conflictMapData = {
 {
 "id": "Hadad1562",
 "name": "Hadad",
-"modern": "Hadad / Hodod",
+"modern": "Hodod",
 "year": 1562,
 "lat": 47.64109,
 "lng": 22.84688,
@@ -855,7 +855,7 @@ var conflictMapData = {
 {
 "id": "Gyula1566",
 "name": "Gyula",
-"modern": "Gyula",
+"modern": "",
 "year": 1566,
 "lat": 46.6473,
 "lng": 21.27843,
@@ -1415,7 +1415,7 @@ var conflictMapData = {
 {
 "id": "Lippa1658",
 "name": "Lippa",
-"modern": "Lippa / Lipova",
+"modern": "Lipova",
 "year": 1658,
 "lat": 46.08956,
 "lng": 21.68347,
@@ -1719,7 +1719,7 @@ var conflictMapData = {
 {
 "id": "Slankamen1691",
 "name": "Slankamen",
-"modern": "Szalánkemén / Slankamen",
+"modern": "Szalánkemén",
 "year": 1691,
 "lat": 45.1415,
 "lng": 20.25841,
@@ -1735,7 +1735,7 @@ var conflictMapData = {
 {
 "id": "Lugos1695",
 "name": "Lugos",
-"modern": "Lugos / Lugoj",
+"modern": "Lugoj",
 "year": 1695,
 "lat": 45.69099,
 "lng": 21.90346,
@@ -1751,7 +1751,7 @@ var conflictMapData = {
 {
 "id": "Zenta1697",
 "name": "Zenta",
-"modern": "Zenta / Senta",
+"modern": "Senta",
 "year": 1697,
 "lat": 45.92601,
 "lng": 20.07809,
