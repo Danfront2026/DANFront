@@ -86,6 +86,7 @@ class GarrisonTable {
             this.updateDownloadButtonText();
             this.updateInfoBadge();
             this.updateResultsCount();
+            if (this.currentView === 'categorized' && this.currentData) this.renderTable();
         });
 
         // Initialize the view FIRST (populate dropdowns before URL handling)
@@ -409,7 +410,166 @@ class GarrisonTable {
         });
 
         html += '</tbody></table></div>';
+        if (this.currentView === 'categorized') html += this.compositionHtml();
         this.tableContainer.innerHTML = html;
+        if (this.currentView === 'categorized') this.bindComposition();
+    }
+
+    // =========================================================================
+    // Composition (categorized view): share of each category in the yearly
+    // total, as a percentage table and a pie chart for one selected year.
+    // Always computed from the full garrison data, not the search-filtered rows.
+    // =========================================================================
+
+    static get CATEGORY_INFO() {
+        return {
+            Infantry:  { tr: 'Piyade',   color: '#4e79a7' },
+            Cavalry:   { tr: 'Süvari',   color: '#e15759' },
+            Gunner:    { tr: 'Topçu',    color: '#f28e2b' },
+            Auxiliary: { tr: 'Yardımcı', color: '#59a14f' },
+            Servant:   { tr: 'Hizmetli', color: '#b07aa1' }
+        };
+    }
+
+    // Spelling variants in the source sheets -> one canonical name.
+    // Combined groups (counts the source does not split, e.g. "Infantry+Gunner")
+    // keep their parts in a fixed order so "Gunner+Infantry" = "Infantry + Gunner".
+    normalizeCategory(label) {
+        const MAP = { infantry: 'Infantry', cavalry: 'Cavalry', gunner: 'Gunner', 'gu ner': 'Gunner', 'topçu': 'Gunner',
+                      artillery: 'Gunner', auxiliary: 'Auxiliary', auxillary: 'Auxiliary', servant: 'Servant', servants: 'Servant' };
+        const order = Object.keys(GarrisonTable.CATEGORY_INFO);
+        const rank = c => (order.indexOf(c) === -1 ? 99 : order.indexOf(c));
+        const parts = String(label || '').split('+').map(p => MAP[p.trim().toLowerCase()] || p.trim()).filter(Boolean);
+        return Array.from(new Set(parts)).sort((a, b) => rank(a) - rank(b)).join(' + ');
+    }
+
+    categoryLabel(cat, lang) {
+        if (lang !== 'tr') return cat;
+        const info = GarrisonTable.CATEGORY_INFO;
+        return cat.split(' + ').map(c => (info[c] ? info[c].tr : c)).join(' + ');
+    }
+
+    categoryColor(cat, mixedIndex) {
+        const info = GarrisonTable.CATEGORY_INFO[cat];
+        if (info) return info.color;
+        const greys = ['#9d9d9d', '#bab0ac', '#79706e', '#d4cfcc'];
+        return greys[mixedIndex % greys.length];
+    }
+
+    computeComposition() {
+        const data = this.currentData && this.currentData.data;
+        if (!data || data.length === 0) return null;
+        const headers = this.getVisibleHeaders(this.currentData.headers || Object.keys(data[0]), data);
+        const labelKey = headers.find(h => h === 'Category' || h === 'Branch' || h === 'Column_0') || headers[0];
+        const years = headers.filter(h => h !== labelKey);
+        const values = {}, cats = [];
+        data.forEach(row => {
+            const cat = this.normalizeCategory(row[labelKey]);
+            if (!cat) return;
+            if (!values[cat]) { values[cat] = {}; cats.push(cat); }
+            years.forEach(y => {
+                const v = Number(row[y]);
+                if (row[y] !== null && row[y] !== '' && isFinite(v)) values[cat][y] = (values[cat][y] || 0) + v;
+            });
+        });
+        const order = Object.keys(GarrisonTable.CATEGORY_INFO);
+        cats.sort((a, b) => {
+            const ra = order.indexOf(a), rb = order.indexOf(b);
+            return (ra === -1 ? 99 : ra) - (rb === -1 ? 99 : rb);
+        });
+        const totals = {};
+        years.forEach(y => { totals[y] = cats.reduce((n, c) => n + (values[c][y] || 0), 0); });
+        let mixed = 0;
+        const colors = {};
+        cats.forEach(c => { colors[c] = this.categoryColor(c, GarrisonTable.CATEGORY_INFO[c] ? 0 : mixed++); });
+        return { cats, years: years.filter(y => totals[y] > 0), values, totals, colors };
+    }
+
+    compositionHtml() {
+        const comp = this.computeComposition();
+        this.composition = comp;
+        if (!comp || comp.years.length === 0) return '';
+        const lang = localStorage.getItem('siteLanguage') || 'en';
+        const tr = lang === 'tr';
+        const yr = y => this.escapeHtml(String(y).replace(/\.0$/, ''));
+        if (this.compositionYear === undefined || comp.years.indexOf(this.compositionYear) === -1 || this.compositionKey !== this.currentGarrisonKey) {
+            this.compositionYear = comp.years[0];
+            this.compositionKey = this.currentGarrisonKey;
+        }
+
+        let html = '<div class="composition-section">';
+        html += '<h3 class="composition-title"><i class="fas fa-chart-pie"></i> ' + (tr ? 'Garnizonun bileşimi' : 'Garrison composition') + '</h3>';
+        html += '<p class="composition-note">' + (tr
+            ? 'Her kategorinin o yılki toplam mevcuda oranı. Kaynakta ayrılmadan verilen birleşik gruplar (ör. Piyade + Topçu) ayrı bir kategori olarak gösterilir.'
+            : "Each category's share of the total strength in that year. Combined groups that the source does not split (e.g. Infantry + Gunner) are shown as a category of their own.") + '</p>';
+
+        // Pie chart for one year
+        html += '<div class="composition-pie-wrap">';
+        html += '<div class="composition-pie-controls"><label for="composition-year">' + (tr ? 'Yıl' : 'Year') + '</label> <select id="composition-year">';
+        comp.years.forEach(y => { html += '<option value="' + this.escapeHtml(y) + '"' + (y === this.compositionYear ? ' selected' : '') + '>' + yr(y) + '</option>'; });
+        html += '</select></div>';
+        html += '<div class="composition-pie" id="composition-pie">' + this.pieHtml(this.compositionYear, lang) + '</div>';
+        html += '</div>';
+
+        // Percentage table
+        html += '<div class="table-wrapper"><table class="garrison-table composition-table"><thead><tr><th>' + (tr ? 'Kategori' : 'Category') + '</th>';
+        comp.years.forEach(y => { html += '<th>' + yr(y) + '</th>'; });
+        html += '</tr></thead><tbody>';
+        comp.cats.forEach(c => {
+            html += '<tr><td><span class="composition-swatch" style="background:' + comp.colors[c] + '"></span>' + this.escapeHtml(this.categoryLabel(c, lang)) + '</td>';
+            comp.years.forEach(y => {
+                const v = comp.values[c][y];
+                html += '<td>' + (v === undefined ? '' : (100 * v / comp.totals[y]).toFixed(1) + '%') + '</td>';
+            });
+            html += '</tr>';
+        });
+        html += '<tr class="composition-total"><td>' + (tr ? 'Toplam (kişi)' : 'Total (men)') + '</td>';
+        comp.years.forEach(y => { html += '<td>' + comp.totals[y] + '</td>'; });
+        html += '</tr></tbody></table></div></div>';
+        return html;
+    }
+
+    pieHtml(year, lang) {
+        const comp = this.composition;
+        const total = comp.totals[year];
+        const slices = comp.cats.filter(c => (comp.values[c][year] || 0) > 0).map(c => ({ cat: c, v: comp.values[c][year] }));
+        const R = 90, C = 100;
+        let svg = '<svg viewBox="0 0 200 200" width="200" height="200" role="img" aria-label="' +
+                  this.escapeHtml((lang === 'tr' ? 'Bileşim, ' : 'Composition, ') + String(year)) + '">';
+        if (slices.length === 1) {
+            svg += '<circle cx="' + C + '" cy="' + C + '" r="' + R + '" fill="' + comp.colors[slices[0].cat] + '"><title>' +
+                   this.escapeHtml(this.categoryLabel(slices[0].cat, lang)) + ': 100%</title></circle>';
+        } else {
+            let a0 = -Math.PI / 2;
+            slices.forEach(s => {
+                const a1 = a0 + 2 * Math.PI * s.v / total;
+                const x0 = C + R * Math.cos(a0), y0 = C + R * Math.sin(a0);
+                const x1 = C + R * Math.cos(a1), y1 = C + R * Math.sin(a1);
+                const large = (a1 - a0) > Math.PI ? 1 : 0;
+                svg += '<path d="M' + C + ',' + C + ' L' + x0.toFixed(2) + ',' + y0.toFixed(2) + ' A' + R + ',' + R + ' 0 ' + large + ' 1 ' +
+                       x1.toFixed(2) + ',' + y1.toFixed(2) + ' Z" fill="' + comp.colors[s.cat] + '" stroke="#fff" stroke-width="1.5"><title>' +
+                       this.escapeHtml(this.categoryLabel(s.cat, lang)) + ': ' + (100 * s.v / total).toFixed(1) + '% (' + s.v + ')</title></path>';
+                a0 = a1;
+            });
+        }
+        svg += '</svg>';
+        let legend = '<ul class="composition-legend">';
+        slices.forEach(s => {
+            legend += '<li><span class="composition-swatch" style="background:' + comp.colors[s.cat] + '"></span>' +
+                      this.escapeHtml(this.categoryLabel(s.cat, lang)) + ' <strong>' + (100 * s.v / total).toFixed(1) + '%</strong> <span class="composition-count">(' + s.v + ')</span></li>';
+        });
+        legend += '<li class="composition-legend-total">' + (lang === 'tr' ? 'Toplam' : 'Total') + ': ' + total + '</li></ul>';
+        return svg + legend;
+    }
+
+    bindComposition() {
+        const sel = document.getElementById('composition-year');
+        if (!sel) return;
+        sel.addEventListener('change', () => {
+            this.compositionYear = sel.value;
+            const lang = localStorage.getItem('siteLanguage') || 'en';
+            document.getElementById('composition-pie').innerHTML = this.pieHtml(sel.value, lang);
+        });
     }
 
     // =========================================================================
